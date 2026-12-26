@@ -390,6 +390,12 @@ html.mob .vl{height:max(52.5px,var(--lh,0px))}html.mob .vl.a{height:max(55.5px,v
 .mixh{position:absolute;top:2px;bottom:2px;z-index:7;pointer-events:none;text-decoration:none;border-inline:1px dashed #fff;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0L100 100M0 100L100 0' stroke='%23ffd23f' stroke-width='2.5' vector-effect='non-scaling-stroke' fill='none'/%3E%3C/svg%3E") center/100% 100% no-repeat,#0007;display:grid;place-items:center;font-size:.68rem;color:#fff}.mixh span{background:#000a;border-radius:4px;padding:0 4px;white-space:nowrap}
 .vm.new{outline:3px solid var(--acc);outline-offset:-3px}.vseg.spq button{flex:1;padding-inline:.2rem}#exp.saved{background:#2d8a63!important;color:#fff!important;opacity:1!important}
 </style>
+<style>
+#mRat{display:none}html.mob #mRat,html.mob body.vmode .center>#mRat{display:flex}html.mob #mRat{gap:6px;overflow-x:auto;scrollbar-width:none;flex:none;padding:1px 2px;touch-action:pan-x}html.mob #mRat::-webkit-scrollbar{display:none}
+html.mob #mRat button{flex:0 0 auto;display:flex;align-items:center;gap:6px;min-height:34px;height:34px;padding:0 10px;border-radius:17px!important;font-size:.8rem;white-space:nowrap}html.mob #mRat u{display:block;border:2px solid currentColor;border-radius:3px;flex:none}html.mob #mRat small{opacity:.7;font-size:.7rem}
+html.mob #mRat button.on{background:var(--acc)!important;color:var(--onacc)!important;border-color:var(--acc)}html.mob #mRat>:first-child{margin-inline-start:auto}html.mob #mRat>:last-child{margin-inline-end:auto}
+html.mob.big body .center>#mRat,html.mob.land body .center>#mRat,html.mob.kbd body .center>#mRat{display:none!important}
+</style>
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><meta name="apple-mobile-web-app-status-bar-style" content="black">
 </head>
 <body>
@@ -3329,16 +3335,12 @@ async function addMedia(o,id=newId()){
   if(MEDIA.has(id))return id;const mime=o.mime||'',blob=o.blob||new Blob([o.data],mime?{type:mime}:{});let kind=o.kind||kindOf(o.name,mime);if(!kind)throw new Error('type');
   for(const m of MEDIA.values())if(!o.keep&&m.name===o.name&&m.blob.size===blob.size&&m.kind===kind){if(!o.tmp)m.fresh=true;return m.id}
   const url=URL.createObjectURL(blob),m={id,name:o.name,mime,blob,url,kind,duration:0,thumb:'',w:0,h:0};
-  try{
+  try{if(!o.keep)await cloudRead(blob);
   if(kind==='image'){const i=new Image();i.src=url;await i.decode();let w=i.naturalWidth||1000,h=i.naturalHeight||1000,k=Math.min(1,2560/Math.max(w,h));const q=el('canvas');q.width=Math.max(1,Math.round(w*k));q.height=Math.max(1,Math.round(h*k));q.getContext('2d').drawImage(i,0,0,q.width,q.height);q.isStatic=true;m.src=q;m.w=q.width;m.h=q.height;m.thumb=thumbOf(q,m.w,m.h)}
-  else{const v=document.createElement(kind==='video'?'video':'audio');v.muted=true;v.preload='auto';v.src=url;await once(v,kind==='video'?'loadeddata':'loadedmetadata');
-    if(!Number.isFinite(v.duration)){v.currentTime=1e7;await once(v,'seeked',8000).catch(()=>{})}
-    m.duration=Number.isFinite(v.duration)?v.duration:v.currentTime;
-    if(kind==='video'){if(!v.videoWidth)m.kind='audio';else{m.w=v.videoWidth;m.h=v.videoHeight;v.currentTime=Math.min(.5,m.duration/2);await once(v,'seeked',4000).catch(()=>{});m.thumb=thumbOf(v,m.w,m.h)}}
-    v.removeAttribute('src');v.load();if(!(m.duration>0))throw new Error('duration')}
+  else await probeAV(m,kind,url)
   }catch(e){URL.revokeObjectURL(url);throw e}
   if(!o.keep&&!o.tmp)m.fresh=true;MEDIA.set(id,m);if(!o.tmp&&!o.kept)keepMedia({id,name:m.name,mime,kind:m.kind,blob});return id}
-let KEEPW=false;async function keepMedia(r){const put_=b=>idb(s=>s.put({...r,blob:b},'vm:'+r.id));let e;try{return await put_(r.blob)}catch(x){e=x}if(!(e&&e.name==='QuotaExceededError')&&r.blob.size<2e8)try{return await put_(new Blob([await r.blob.arrayBuffer()],{type:r.mime||r.blob.type}))}catch(x){e=x}console.warn('keep',e);if(KEEPW)return;KEEPW=true;toast(tx('الملف مفتوح ويمكنك العمل عليه. لكنه كبير على الحفظ التلقائي، فاحفظ مشروعك قبل إغلاق البرنامج','The file is open and ready to use, but it is too big for autosave. Save your project before closing the app'));clearTimeout(toast.k);toast.k=setTimeout(()=>$('toast').style.display='none',7000)}
+let KEEPW=false;let KQ=Promise.resolve();const keepMedia=r=>KQ=KQ.then(()=>keepOne(r)).catch(()=>{});async function keepOne(r){const put_=b=>idb(s=>s.put({...r,blob:b},'vm:'+r.id));let e;if(MOB&&!IOS&&!window.P7RApp&&r.blob instanceof File&&r.blob.size<4e8)try{const l=[];for(let o=0;o<r.blob.size;o+=4e6)l.push(new Blob([await r.blob.slice(o,o+4e6).arrayBuffer()]));const b=new Blob(l,{type:r.mime||r.blob.type}),m=MEDIA.get(r.id);if(m)m.safe=b;r={...r,blob:b}}catch(_){}try{return await put_(r.blob)}catch(x){e=x}if(!(e&&e.name==='QuotaExceededError')&&r.blob.size<4e8)try{const l=[];for(let o=0;o<r.blob.size;o+=4e6)l.push(new Blob([await r.blob.slice(o,o+4e6).arrayBuffer()]));return await put_(new Blob(l,{type:r.mime||r.blob.type}))}catch(x){e=x}console.warn('keep',e);if(KEEPW)return;KEEPW=true;toast(tx('الملف مفتوح ويمكنك العمل عليه. لكنه كبير على الحفظ التلقائي، فاحفظ مشروعك قبل إغلاق البرنامج','The file is open and ready to use, but it is too big for autosave. Save your project before closing the app'));clearTimeout(toast.k);toast.k=setTimeout(()=>$('toast').style.display='none',7000)}
 function idb(fn,mode='readwrite'){return new Promise((res,rej)=>{const q=indexedDB.open('p7r',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onerror=()=>rej(q.error);q.onsuccess=()=>{const t=q.result.transaction('kv',mode);let r;try{r=fn(t.objectStore('kv'))}catch(x){try{t.abort()}catch(_){}q.result.close();return rej(x)}t.oncomplete=()=>{q.result.close();res(r&&r.result)};t.onerror=t.onabort=()=>{q.result.close();rej(t.error)}}})}
 /* أول مسار فارغ من النوع في هذا الزمن، وإلا مسار جديد تحته */
 function freeTrack(type,start,dur){const ok=t=>!onTrack(t.id).some(k=>k.start<start+dur-.01&&end(k)>start+.01);return P.tracks.filter(t=>typeOf(t)===type&&!t.lock).find(ok)||addTrack(type,true)}
@@ -3351,7 +3353,7 @@ function placeMedia(id,at){const m=MEDIA.get(id),k=base(m.kind,'',0,m.kind==='im
   else if(m.kind==='image'&&mc.some(q=>q.kind==='video')){k.start=POS;k.s=.5;k.fit='contain';k.tr=freeTrack('image',k.start,k.dur).id}
   else if(main.lock){k.tr=freeTrack('video',0,k.dur).id;k.start=0}else{k.tr=main.id;k.start=mc.length?end(mc[mc.length-1]):0}
   P.clips.push(k);if(at){if(at.before){const f=onTrack(k.tr).find(q=>q!==k);if(f)k.start=Math.max(0,f.start-k.dur)}resolve(k,{tp:at.before?-1:at.tp??at.time})}if(P.zo&&!trackOf(k).main&&k.kind!=='audio')raiseTop(k);return k}
-async function addFiles(list,at){let bad=0,last=null;for(const o of list){try{const id_=await addMedia(o),k=at&&at.layer?layerPlace(id_):placeMedia(id_,at);last=k;if(at&&at.layer)continue;pack();if(at)at={...at,before:false,tp:undefined,time:end(k)};else if(k.kind==='image'&&!trackOf(k).main)at={track:trackOf(k),time:end(k),pip:k.s}}catch(_){bad++}}
+async function addFiles(list,at){let bad=0,last=null;for(const o of list){try{const id_=await addMedia(o),k=at&&at.layer?layerPlace(id_):placeMedia(id_,at);last=k;if(at&&at.layer)continue;pack();if(at)at={...at,before:false,tp:undefined,time:end(k)};else if(k.kind==='image'&&!trackOf(k).main)at={track:trackOf(k),time:end(k),pip:k.s}}catch(_){bad++;badNote(o)}}
   if(last){SEL=last.id;commit();showSel()}if(bad)toast(tx('تعذر فتح '+bad+' ملف (صيغة لا يدعمها المتصفح)',bad+' file(s) could not be opened'));return last}
 const fromFiles=fs=>[...fs].map(f=>({name:f.name,mime:f.type,blob:f}));
 function choose(accept,cb){const i=el('input',{type:'file',multiple:true,accept:IOS&&/\.\w/.test(accept)?'':accept});if(IOS){i.style.display='none';document.body.append(i);setTimeout(()=>i.remove(),6e5)}i.onchange=()=>i.files.length&&cb(i.files);i.click()}
@@ -3407,8 +3409,8 @@ const tout=k=>{const n=nextOf(k);return k.to&&k.to.t!=='none'&&!hasTi(n)?Math.mi
 /* ---------- عناصر التشغيل والصوت ---------- */
 let AC_=null,MASTER=null,REC=null;
 function audioCtx(){if(!AC_){AC_=new (window.AudioContext||window.webkitAudioContext)();MASTER=AC_.createGain();REC=AC_.createMediaStreamDestination();MASTER.connect(AC_.destination);MASTER.gain.value=VOL;/* صوت صامت دائم حتى يعمل المسجّل في المشاريع التي بلا صوت */const z=AC_.createConstantSource(),q=AC_.createGain();q.gain.value=0;z.connect(q);q.connect(REC);z.start()}return AC_}
-function elOf(k){let e=ELS.get(k.id);if(e)return e;const m=MEDIA.get(k.m);if(!m)return null;const v=POOL(k.kind==='video'?'video':'audio');v.src=m.url;v.playsInline=true;v.preload='auto';v.preservesPitch=true;v.onloadeddata=v.onseeked=()=>{needDraw=true;if(!VMODE&&PREVIEW_PAUSED)renderOnce()};e={v};ELS.set(k.id,e);return e}
-function killEl(id){const e=ELS.get(id);if(!e)return;for(const[q,x]of ELS)if(q!==id&&x===e){ELS.delete(id);return}e.v.pause();if(e.src)e.src.disconnect();if(e.ch)e.ch.stop();if(e.g)e.g.disconnect();e.v.onseeked=e.v.onloadeddata=null;e.v.removeAttribute('src');e.v.load();ELS.delete(id)}
+function elOf(k){let e=ELS.get(k.id);if(e)return e;const m=MEDIA.get(k.m);if(!m||m.bad||m.hold>performance.now())return null;const v=POOL(k.kind==='video'?'video':'audio');v.src=m.url;v.playsInline=true;v.preload='auto';v.preservesPitch=true;v.onloadeddata=v.onseeked=()=>{needDraw=true;if(!VMODE&&PREVIEW_PAUSED)renderOnce()};e={v};ELS.set(k.id,e);elWatch(k,e);return e}
+function killEl(id){const e=ELS.get(id);if(!e)return;for(const[q,x]of ELS)if(q!==id&&x===e){ELS.delete(id);return}e.v.pause();if(e.src)e.src.disconnect();if(e.ch)e.ch.stop();if(e.g)e.g.disconnect();e.v.onseeked=e.v.onloadeddata=e.v.onerror=null;e.v.removeAttribute('src');e.v.load();ELS.delete(id)}
 function dropEls(){for(const id of [...ELS.keys()])if(!P.clips.some(k=>k.id===id))killEl(id)}
 function wire(e,k){if(!AC_||(!VMODE&&!exporting))return;if(!e.src){e.src=AC_.createMediaElementSource(e.v);e.g=AC_.createGain();e.g.connect(MASTER);e.g.connect(REC);e.v.muted=false}const o={vm:k.vm,eq:k.eq,pan:k.pan,fx:k.ax},md=JSON.stringify(o);if(e.md!==md){if(e.ch)e.ch.stop();e.src.disconnect();e.ch=AU.chain(AC_,e.src,o);e.ch.out.connect(e.g);e.md=md}}
 /* خط المستوى: نقاط زمنها داخل الملف نفسه فتبقى مكانها عند القص */
@@ -3438,9 +3440,9 @@ function sync(t,run,exact,mst){let ready=true;
   /* مقطعان متصلان من الملف نفسه يتشاركان مشغّلاً واحداً، فيستمر الصوت بلا انقطاع حتى مع وجود انتقال بينهما */
   const own=new Map();for(const b of P.clips){if(!hasEl(b))continue;const a_=prevOf(b);if(!joined(a_,b))continue;const ea=ELS.get(a_.id),eb=ELS.get(b.id),inW=t>=b.start-bef(b)-.001&&t<b.start+Math.max(tin(b),.5);if(ea&&ea===eb){if(!inW){ELS.delete(t<b.start?b.id:a_.id)}else own.set(ea,t<b.start?a_.id:b.id)}else if(inW&&run&&ea&&!ea.v.paused&&!ea.v.seeking&&!(eb&&!eb.v.paused&&t>=b.start)){if(eb)killEl(b.id);ELS.set(b.id,ea);own.set(ea,t<b.start?a_.id:b.id)}}
   for(const k of P.clips){if(!hasEl(k))continue;const bf=Math.max(k.kind==='video'?bef(k):0,xb(k)),on=t>=k.start-bf-.001&&t<end(k)+Math.max(tailOf(k),xa(k)),e0=ELS.get(k.id);if(e0&&own.has(e0)&&own.get(e0)!==k.id)continue;
-    if(!on){if(e0){const pr=Math.min(PRE*sp(k),k.in),left=(k.start-t)*sp(k),early=run&&!exact&&left>0&&left<=Math.max(pr,.07*sp(k))&&!bf&&!joined(prevOf(k),k);if(early){/* يبدأ صامتاً قبل موعده بقليل فلا يتأخر صوته */if(e0.g)setGain(e0,0);else e0.v.muted=true;const w0=k.in-left,df=e0.v.currentTime-w0;if(e0.v.seeking)continue;if(e0.v.paused){if(w0>0&&Math.abs(df)>.06)e0.v.currentTime=w0;e0.v.playbackRate=clamp(sp(k),.1,8);e0.v.play().catch(()=>{})}else if(w0>0)e0.v.playbackRate=clamp(sp(k)*(Math.abs(df)<.006?1:1-clamp(df*3,-.3,.3)),.1,8);continue}if(!e0.v.paused)e0.v.pause();if(e0.g)setGain(e0,0);if(t>end(k)+20||t<k.start-20)killEl(k.id)}
-      if(k.start>t&&k.start-t<3.5&&!(run&&joined(prevOf(k),k))){const e=elOf(k),to_=Math.max(0,k.in-(bf||(exact?0:Math.min(PRE*sp(k),k.in)))*(bf?sp(k):1));if(e&&!e.v.seeking&&e.v.readyState>0&&Math.abs(e.v.currentTime-to_)>.03)e.v.currentTime=to_;if(e)wire(e,k)}continue}
-    const e=elOf(k);if(!e)continue;const v=e.v,m=MEDIA.get(k.m),raw_=k.in+(t-k.start)*sp(k),want=clamp(raw_,0,Math.max(0,m.duration-.03));wire(e,k);
+    if(!on){if(e0){const pr=Math.min(PRE*sp(k),k.in),left=(k.start-t)*sp(k),early=run&&!exact&&left>0&&left<=Math.max(pr,.07*sp(k))&&!bf&&!joined(prevOf(k),k);if(early){/* يبدأ صامتاً قبل موعده بقليل فلا يتأخر صوته */if(e0.g)setGain(e0,0);else e0.v.muted=true;const w0=k.in-left,df=e0.v.currentTime-w0;if(e0.v.seeking)continue;if(e0.v.paused){if(w0>0&&Math.abs(df)>.06)e0.v.currentTime=w0;e0.v.playbackRate=clamp(sp(k),.1,8);e0.v.play().catch(()=>{})}else if(w0>0)e0.v.playbackRate=clamp(sp(k)*(Math.abs(df)<.006?1:1-clamp(df*3,-.3,.3)),.1,8);continue}if(!e0.v.paused)e0.v.pause();if(e0.g)setGain(e0,0);if(MOB&&k.kind==='video'?t>end(k)+.4||t<k.start-3.6:t>end(k)+20||t<k.start-20)killEl(k.id)}
+      if(k.start>t&&k.start-t<3.5&&!(run&&joined(prevOf(k),k))&&canPre(k)){const e=elOf(k),to_=Math.max(0,k.in-(bf||(exact?0:Math.min(PRE*sp(k),k.in)))*(bf?sp(k):1));if(e&&!e.v.seeking&&e.v.readyState>0&&Math.abs(e.v.currentTime-to_)>.03)e.v.currentTime=to_;if(e)wire(e,k)}continue}
+    roomFor(k,t);const e=elOf(k);if(!e){const m_=MEDIA.get(k.m);if(m_&&!m_.bad)ready=false;continue}const v=e.v,m=MEDIA.get(k.m),raw_=k.in+(t-k.start)*sp(k),want=clamp(raw_,0,Math.max(0,m.duration-.03));wire(e,k);
     const g=gainAt(k,t);if(e.g)setGain(e,g);else v.muted=true;
     const diff=v.currentTime-want,frozen=want>=m.duration-.04;
     if(!run){if(!v.paused)v.pause();if(!v.seeking&&Math.abs(diff)>.02)v.currentTime=want;if(v.seeking||v.readyState<2)ready=false;continue}
@@ -3467,7 +3469,7 @@ function advance(now,maxDt,exact){const raw=Math.max(0,(now-lastTick)/1000);last
   const ok=sync(nx,true,false,m&&m.k);
   /* بلا صوت مسموع فقط ننتظر تجهيز الفيديو، ولمدة قصيرة */
   if(!ok&&!m){if(!holdSince)holdSince=now;if(now-holdSince<1200)return false}else holdSince=0;POS=nx;return true}
-let notReady=0;function tick(now){if(exporting)return;{const s=PVB*(playing?PVA:1),w=cv.width;pvSet(s);if(cv.width!==w)needDraw=true}if(playing){quality(now);advance(now,.25,false);if(POS>=total()){POS=total();pause()}needDraw=true;headUI(true)}
+let notReady=0;function tick(now){if(exporting)return;{const s=PVB*(playing?PVA:1),w=cv.width;pvSet(s);if(cv.width!==w)needDraw=true}if(playing){quality(now);const go_=advance(now,.25,false);if(POS>=total()){POS=total();pause()}needDraw=go_!==false||!playing;headUI(true)}
   else if(needDraw){/* الفيديو لم يصل إلى الإطار المطلوب بعد: تبقى الصورة السابقة بدل السواد */if(!sync(POS,false)){if(!notReady)notReady=now;if(now-notReady<1500)return}notReady=0}
   if(needDraw){needDraw=false;try{render(c,POS,true)}catch(e){console.error(e)}}}
 
@@ -3488,7 +3490,7 @@ function textSrc(k,z){const q=k.tx,key=JSON.stringify(q)+z.toFixed(2)+CW+(docume
   if(q.bg){g.globalAlpha=q.bga??.7;g.fillStyle=q.bg;g.beginPath();g.roundRect(0,0,cn.width,cn.height,fs*.3);g.fill();g.globalAlpha=1}
   ls.forEach((s,i)=>{const x=cn.width/2,y=pad*.6+lh*(i+.5);g.direction=isRTLt(s)?'rtl':'ltr';if(q.sh){g.shadowColor='rgba(0,0,0,.75)';g.shadowBlur=fs*.22;g.shadowOffsetY=fs*.05}if(q.lk&&q.lk.st!=='none'){inkEdge(g,s,x,y,fs,q.lk,z);g.shadowColor='transparent';if(q.lk.st==='hollow'){g.shadowOffsetY=0;return}}else if(q.sw){g.strokeStyle=q.sc||'#000';g.lineWidth=q.sw*z*2;g.strokeText(s,x,y);g.shadowColor='transparent'}g.fillStyle=q.col||'#fff';g.fillText(s,x,y);g.shadowColor='transparent';g.shadowOffsetY=0});
   r={key,cn,z};TXT.set(k.id,r);return r}
-function srcOf(k,z){if(k.kind==='text'){const r=textSrc(k,z);return{e:r.cn,w:r.cn.width,h:r.cn.height,nat:1/r.z}}const m=MEDIA.get(k.m);if(!m)return null;if(k.kind==='image')return{e:m.src,w:m.w,h:m.h};if(EXF){const q=EXF.get(k.id);return q&&q.ok?{e:q.cv,w:q.cv.width,h:q.cv.height}:null}const e=elOf(k);return e&&e.v.readyState>=2&&e.v.videoWidth?{e:e.v,w:e.v.videoWidth,h:e.v.videoHeight}:null}
+function srcOf(k,z){if(k.kind==='text'){const r=textSrc(k,z);return{e:r.cn,w:r.cn.width,h:r.cn.height,nat:1/r.z}}const m=MEDIA.get(k.m);if(!m)return null;if(k.kind==='image')return{e:m.src,w:m.w,h:m.h};if(EXF){const q=EXF.get(k.id);return q&&q.ok?{e:q.cv,w:q.cv.width,h:q.cv.height}:null}const e=elOf(k);return e&&e.v.readyState>=2&&e.v.videoWidth?{e:e.v,w:e.v.videoWidth,h:e.v.videoHeight}:m.post&&!exporting&&(m.bad||m.wait||!(e&&e.got)&&k.in+(POS-k.start)*sp(k)<1.5)?{e:m.post,w:m.post.width,h:m.post.height}:null}
 /* مفاتيح الحركة: قيم الموضع والحجم والدوران والشفافية عند لحظة */
 const KP={x:0,y:0,s:1,rot:0,op:1};
 function val(k,t=POS){const f=k.kf;if(!f||!f.length)return k;const x=t-k.start;if(x<=f[0].t)return{...k,...f[0]};for(let i=1;i<f.length;i++)if(x<=f[i].t){const p=f[i-1],q=f[i];let u=(x-p.t)/Math.max(.001,q.t-p.t);u=u*u*(3-2*u);const o={...k};for(const n in KP)o[n]=p[n]+(q[n]-p[n])*u;return o}return{...k,...f[f.length-1]}}
@@ -4134,7 +4136,7 @@ class SeekSrc{constructor(m,cap){this.m=m;const f=Math.min(1,cap/Math.max(m.w,m.
 let EXF=null;
 async function exSources(t,Mx,IX,pool){const need_=[];for(const k of P.clips){if(k.kind!=='video')continue;const tr=trackOf(k),s_=EXF.get(k.id);if(tr.hide||t<k.start-bef(k)-1e-6||t>=end(k)+tailOf(k)){if(s_&&t>=end(k)){EXF.delete(k.id);pool.push(s_)}continue}need_.push(k)}
   await Promise.all(need_.map(async k=>{const m=MEDIA.get(k.m),T=clamp(k.in+(t-k.start)*sp(k),0,Math.max(0,m.duration-.001));let s_=EXF.get(k.id);if(!s_){const i=pool.findIndex(q=>q.m===m);if(i>=0)s_=pool.splice(i,1)[0];else{let x=IX.get(m.id);if(x===undefined){x=vidIndex(m);IX.set(m.id,x)}x=await x;const z=k.kf||(k.s??1)>1||k.cr?1e9:Mx;s_=x?new DecSrc(m,x,z):new SeekSrc(m,z)}EXF.set(k.id,s_)}
-    try{await s_.at(T)}catch(e){console.warn('decode',e);s_.close();IX.set(m.id,null);s_=new SeekSrc(m,Mx);EXF.set(k.id,s_);await s_.at(T)}}));while(pool.length>3)pool.shift().close()}
+    try{await s_.at(T)}catch(e){console.warn('decode',e);s_.close();IX.set(m.id,null);s_=new SeekSrc(m,Mx);EXF.set(k.id,s_);await s_.at(T)}}));while(pool.length>(MOB?0:3))pool.shift().close()}
 /* حاوية WebM / MKV قابلة للتنقل */
 function buildWebM(V,A,mkv){const te=new TextEncoder(),cat=l=>{let n=0;for(const x of l)n+=x.length;const o=new Uint8Array(n);n=0;for(const x of l){o.set(x,n);n+=x.length}return o},idb_=v=>{const o=[];while(v>0){o.unshift(v%256);v=Math.floor(v/256)}return new Uint8Array(o)},len=n=>{const o=new Uint8Array(8);o[0]=1;for(let i=7;i>0;i--){o[i]=n%256;n=Math.floor(n/256)}return o},E=(id,...d)=>{const b=cat(d);return cat([idb_(id),len(b.length),b])},U=(id,v)=>{const o=[];do{o.unshift(v%256);v=Math.floor(v/256)}while(v>0);return E(id,new Uint8Array(o))},U8=(id,v)=>{const o=new Uint8Array(8);for(let i=7;i>=0;i--){o[i]=v%256;v=Math.floor(v/256)}return E(id,o)},F=(id,v)=>{const o=new Uint8Array(8);new DataView(o.buffer).setFloat64(0,v);return E(id,o)},T_=(id,x)=>E(id,te.encode(x));
   const blk=(no,tr)=>tr.samples.map((d,i)=>({no,d,t:Math.round(tr.times[i]/1000),k:tr.keys[i]})),all=[...blk(1,V),...(A?blk(2,A):[])].sort((p,q)=>p.t-q.t||q.no-p.no),dur=Math.max(V.end,...all.slice(-4).map(x=>x.t));
@@ -4562,8 +4564,8 @@ window.P7R_VE={layerPlace,toLayer,zMove,raiseTop,layers,setXf,xw,xb,xa,resolve,s
 /* ===================== 2.2.0 ===================== */
 var TSEL=null,PRE=.7,NEWM=new Set();
 /* ---- المكتبة ---- */
-async function addLib(list){let bad=0,n=0;NEWM.clear();for(const o of list)try{NEWM.add(await addMedia(o));n++}catch(_){bad++}TAB='media';library();if(MOB)pane('lib');touch();setTimeout(()=>{const e=lib.querySelector('.vm.new');if(e)e.scrollIntoView({block:'nearest'})},80);
-  if(bad)toast(tx('تعذر فتح '+bad+' ملف (صيغة لا يدعمها البرنامج)',bad+' file(s) could not be opened'));else if(n)toast(tx('أصبح في المكتبة. اسحبه إلى المسار، أو اضغط ＋ عليه','In the library. Drag it to a track or press ＋ on it'))}
+async function addLib(list){let bad=0,n=0;NEWM.clear();for(const o of list)try{NEWM.add(await addMedia(o));n++}catch(_){bad++;badNote(o)}TAB='media';library();if(MOB)pane('lib');touch();setTimeout(()=>{const e=lib.querySelector('.vm.new');if(e)e.scrollIntoView({block:'nearest'})},80);
+  if(n&&!bad)toast(tx('أصبح في المكتبة. اسحبه إلى المسار، أو اضغط ＋ عليه','In the library. Drag it to a track or press ＋ on it'))}
 /* ---- ارتفاع المسارات: عريضة عندما تكون قليلة، وتضيق كلما زادت ---- */
 let LNK='',LNH=0;function laneFit(){let H;if(MOB)H=scr.clientHeight-30;else{const key=innerWidth+'x'+innerHeight+R_.style.getPropertyValue('--tlh')+R_.style.fontSize;if(key!==LNK){const o=scr.style.height;scr.style.height='9999px';LNH=scr.clientHeight-30;scr.style.height=o;LNK=LNH>60?key:''}H=LNH}const n=P.tracks.length;scr.style.setProperty('--lh',H>60?Math.floor(clamp(H/n-1,0,MOB?110:94))+'px':'0px')}
 /* ---- الانتقال: تحديد وحذف ---- */
@@ -4626,6 +4628,54 @@ window.P7R_LRCX=()=>{const o=packLy(false);return o?'\n[p7r:'+bytesToBase64(new 
 {const b=$('bLrc'),n=el('button',{type:'button',id:'bLyFull',className:'pri',onclick:saveLy});b.before(n);const lb=()=>{n.textContent=tx('💾 حفظ الكلمات بكامل مؤثراتها','💾 Save lyrics with all effects');n.title=tx('لاستخدامها في تعديل الفيديو أو لاحقاً كما هي تماماً','To reuse them in the video editor exactly as they are');b.textContent=tx('📤 ملف LRC','📤 LRC file');$('bSrt').textContent=tx('📤 ملف SRT','📤 SRT file')};lb();new MutationObserver(()=>setTimeout(lb)).observe(R_,{attributes:true,attributeFilter:['dir','lang']})}
 
 Object.assign(window.P7R_VE,{addLib,transMenu,pickFx,pickFlt,setSpeed,dropMix,xw,packLy,unpackLy,resolve,placeMedia,timerLyrics:()=>timerLyrics(),putLyrics,mixChunks,cutAt,remove});Object.defineProperty(window.P7R_VE,'scope',{set(v){FSCOPE=v}});
+
+/* ===================== 2.2.1: فيديوهات الهاتف، والمقاس تحت الشاشة ===================== */
+/* الهاتف يفك عدداً محدوداً من الفيديوهات في وقت واحد. LIM يبدأ باثنين وينقص وحده إن رفض الجهاز */
+var LIM=2,FAILT=6500,LAYN=false;
+const liveV=()=>{const s=new Set();for(const[id,e]of ELS){const k=P.clips.find(q=>q.id===id);if(!k||k.kind==='video')s.add(e)}return s.size},
+  onAt=(k,t)=>t>=k.start-Math.max(bef(k),xb(k))-.001&&t<end(k)+Math.max(tailOf(k),xa(k));
+/* إفساح مكان لفيديو مطلوب الآن: يُغلق كل فيديو لا يظهر في هذه اللحظة */
+function roomFor(k,t){if(!MOB||k.kind!=='video'||ELS.has(k.id)||liveV()<LIM)return;for(const q of P.clips)if(q!==k&&q.kind==='video'&&ELS.has(q.id)&&!onAt(q,t))killEl(q.id)}
+const canPre=k=>!MOB||k.kind!=='video'||ELS.has(k.id)||liveV()<LIM;
+const freeDec=()=>{if(playing)pause();for(const id of[...ELS.keys()])killEl(id)};
+/* فشل مشغّل: يُغلق ويُعاد فتحه بعد لحظة، مع تقليل عدد الفيديوهات المفتوحة معاً */
+function elFail(k,e){if(ELS.get(k.id)!==e||exporting&&EXF)return;const m=MEDIA.get(k.m),n=liveV();if(!m)return;if(k.kind==='video'&&n>1)LIM=Math.max(1,Math.min(LIM,n-1));killEl(k.id);rescue(m);
+  /* فشل لأن فيديو آخر يعمل الآن: ننتظر دوره ولا نعدّه ملفاً تالفاً */
+  if(k.kind==='video'&&n>1){m.wait=true;if(!LAYN&&P.clips.some(q=>q!==k&&q.kind==='video'&&q.tr!==k.tr&&onAt(q,POS)&&onAt(k,POS))){LAYN=true;toast(tx('هاتفك لا يشغّل فيديوهين معاً في المعاينة، فيظهر أحدهما كصورة ثابتة','This phone cannot preview two videos at once, so one shows as a still'))}}
+  else{m.fail=(m.fail||0)+1;console.warn('media retry',m.fail,m.name);if(m.fail>5){m.bad=true;needDraw=true;whyBad(m).then(s=>{toast(s);clearTimeout(toast.k);toast.k=setTimeout(()=>$('toast').style.display='none',9000)});return}}
+  const w=n>1?600:220*m.fail;m.hold=performance.now()+w;setTimeout(()=>{needDraw=true;if(!VMODE&&PREVIEW_PAUSED)renderOnce()},w+20)}
+/* الهاتف سحب إذن قراءة الملف بعد فتحه: نكمل من النسخة المحفوظة داخل البرنامج */
+const canRead=async b=>{try{await b.slice(0,64).arrayBuffer();await b.slice(Math.max(0,b.size-64)).arrayBuffer();return true}catch(_){return false}};
+async function rescue(m){if(m.resc)return m.resc;return m.resc=(async()=>{try{if(await canRead(m.blob))return false;await KQ;const r=m.safe?{blob:m.safe}:await idb(s=>s.get('vm:'+m.id),'readonly');if(!r||!r.blob||!await canRead(r.blob))return false;m.blob=r.blob;try{URL.revokeObjectURL(m.url)}catch(_){}m.url=URL.createObjectURL(r.blob);for(const k of P.clips)if(k.m===m.id&&ELS.has(k.id))killEl(k.id);m.fail=0;m.bad=m.wait=false;m.hold=0;needDraw=true;console.warn('rescued',m.name);return true}finally{setTimeout(()=>m.resc=null,1500)}})()}
+function elWatch(k,e){const v=e.v;v.onerror=()=>elFail(k,e);v.addEventListener('loadeddata',()=>{const m=MEDIA.get(k.m);if(m){m.fail=0;m.wait=false}e.got=true});setTimeout(()=>{if(ELS.get(k.id)===e&&v.readyState<2&&v.src&&(k.kind==='audio'||onAt(k,POS)))elFail(k,e)},FAILT)}
+/* فتح الملف لأول مرة: يحرر المشغّلات أولاً، ويعيد المحاولة قبل أن يستسلم */
+async function probeAV(m,kind,url){for(let n=0;;n++){if(MOB)freeDec();const v=document.createElement(kind==='video'?'video':'audio');try{v.muted=true;v.playsInline=true;v.preload='auto';v.src=url;await once(v,kind==='video'?'loadeddata':'loadedmetadata',MOB?25000:15000);
+      if(!Number.isFinite(v.duration)){v.currentTime=1e7;await once(v,'seeked',8000).catch(()=>{})}m.duration=Number.isFinite(v.duration)?v.duration:v.currentTime;
+      if(kind==='video'){if(!v.videoWidth)m.kind='audio';else{m.w=v.videoWidth;m.h=v.videoHeight;v.currentTime=Math.min(.5,m.duration/2);await once(v,'seeked',4000).catch(()=>{});m.thumb=thumbOf(v,m.w,m.h);const f=Math.min(1,720/Math.max(m.w,m.h)),q=el('canvas',{width:Math.max(2,Math.round(m.w*f)),height:Math.max(2,Math.round(m.h*f))});q.getContext('2d').drawImage(v,0,0,q.width,q.height);q.isStatic=true;m.post=q}}
+      if(!(m.duration>0))throw new Error('duration');return}
+    catch(e){e.code_=v.error?v.error.code:0;if(n>=2||e.message==='duration')throw e;await new Promise(r=>setTimeout(r,350*(n+1)))}finally{v.removeAttribute('src');v.load()}}}
+/* سبب مفهوم بدل «تعذر الفتح» */
+async function whyBad(o_){const o={name:o_.name||'',blob:o_.blob||o_};const n='«'+(o.name.length>28?o.name.slice(0,26)+'…':o.name)+'»: ';try{await o.blob.slice(0,64).arrayBuffer();await o.blob.slice(Math.max(0,o.blob.size-64)).arrayBuffer()}catch(_){return n+tx('تعذر تنزيل الملف من السحابة أو قراءته. تأكد من الإنترنت ثم أضفه مرة ثانية','the file could not be downloaded or read. Check the internet, then add it again')}
+  let c_='';try{const u=new Uint8Array(await o.blob.slice(0,12).arrayBuffer()),x=u[0]===0x1A?await webmIndex(o.blob):await mp4Index(o.blob);c_=x&&x.codec||''}catch(_){}const nm_=/^(hvc|hev|dvh)/.test(c_)?'HEVC / H.265':/^av01/.test(c_)?'AV1':'';
+  return n+(nm_?tx('جهازك لا يستطيع تشغيل هذا النوع ('+nm_+'). حوّله إلى MP4 ببرنامج P7R Cut ثم أضفه','this device cannot play '+nm_+'. Convert it to MP4 with P7R Cut, then add it'):tx('صيغة لا يستطيع جهازك تشغيلها. حوّله إلى MP4 ببرنامج P7R Cut ثم أضفه','this format cannot be played here. Convert it to MP4 with P7R Cut, then add it'))}
+let BADF=[];const badNote=o=>{BADF.push(o);if(BADF.length===1)setTimeout(async()=>{const l=BADF;BADF=[];const s=await whyBad(l[0]).catch(()=>tx('تعذر فتح الملف','Could not open the file'));toast(s+(l.length>1?tx(' (و'+(l.length-1)+' ملف آخر)',' (and '+(l.length-1)+' more)'):''));clearTimeout(toast.k);toast.k=setTimeout(()=>$('toast').style.display='none',9000)},400)};
+/* ---- مقاس الفيديو ظاهر تحت شاشة المعاينة على الهاتف ---- */
+const mRat=el('div',{id:'mRat'});document.querySelector('.stage').after(mRat);
+const RNM={'1280x720':['يوتيوب','YouTube'],'720x1280':['تيك توك · ريلز','TikTok · Reels'],'720x720':['انستغرام','Instagram'],'720x900':['انستغرام','Instagram'],'960x720':['تلفاز','TV']};
+function ratUI(){if(!MOB){mRat.textContent='';return}const cur=$('e_ar').value,st=mRat.scrollLeft;mRat.textContent='';for(const o of $('e_ar').options){const[w,h]=o.value.split('x').map(Number),s=15,n=RNM[o.value],b=btn('',()=>{pickAR(o.value);ratUI();const q=mRat.querySelector('.on');q&&q.scrollIntoView({inline:'nearest',block:'nearest'})},o.text,o.value===cur?'on':'');b.setAttribute('aria-pressed',o.value===cur);b.append(el('u',{css:'width:'+(w>=h?s:s*w/h)+'px;height:'+(h>=w?s:s*h/w)+'px'}),el('span',{textContent:n?tx(n[0],n[1]):o.text}),el('small',{dir:'ltr',textContent:(o.text.match(/\d+:\d+/)||[''])[0]}));mRat.append(b)}mRat.scrollLeft=st}
+{const s0=setAR;setAR=function(v){s0(v);ratUI()};const m0=mobSet;mobSet=function(){m0();ratUI()};const u0=ui;ui=function(){u0();ratUI()}}ratUI();new MutationObserver(()=>setTimeout(ratUI)).observe(R_,{attributes:true,attributeFilter:['dir','lang']});
+Object.defineProperty(window.P7R_VE,'LIM',{get:()=>LIM,set(v){LIM=v}});Object.assign(window.P7R_VE,{whyBad,liveV,rescue});
+/* ---- 2.2.2: ملفات السحابة ---- */
+/* تطبيق أندرويد ينزّل الملف ثم يسلّمه، وهذه نافذة التقدم */
+{let box=null,ttl,bar_,num,bad=[],t0=0;const mb_=n=>(n/1048576).toFixed(n<1e7?1:0);
+window.P7R_PICK=(w,name,n,size,i,all,far)=>{if(w==='fail'){bad.push([name,n]);return}
+  if(w==='end'){t0=0;if(box)box.remove();box=null;if(bad.length){const l=bad;bad=[];const q=l.length===1?'«'+l[0][0]+'»: ':l.length+tx(' ملفات: ',' files: ');toast(q+(l.some(x=>x[1]==='space')?tx('لا توجد مساحة كافية على الهاتف لتنزيله من السحابة','not enough space on the phone to download it from the cloud'):tx('تعذر تنزيله من السحابة. تأكد من الإنترنت ثم اختره مرة ثانية','could not be downloaded from the cloud. Check the internet and pick it again')));clearTimeout(toast.k);toast.k=setTimeout(()=>$('toast').style.display='none',9000)}return}
+  t0=t0||performance.now();if(!far&&!box&&performance.now()-t0<600)return;
+  if(!box){ttl=el('b');bar_=el('progress',{css:'width:100%'});num=el('span',{dir:'ltr',css:'text-align:center;opacity:.8'});box=el('div',{id:'mPick',className:'modal show',css:'z-index:400'},el('div',{className:'mc'},el('div',{className:'mb'},ttl,el('div',{id:'mPickN',css:'overflow-wrap:anywhere'}),bar_,num,btn(tx('✕ إيقاف','✕ Stop'),()=>{try{P7RApp.pickStop()}catch(_){}}))));document.body.append(box)}
+  ttl.textContent=(far?tx('☁️ جارٍ تنزيل الملف من السحابة','☁️ Downloading from the cloud'):tx('جارٍ فتح الملف','Opening the file'))+(all>1?' ('+i+' / '+all+')':'');box.querySelector('#mPickN').textContent=name;
+  if(size>0&&n>0){bar_.max=size;bar_.value=Math.min(n,size)}else bar_.removeAttribute('value');num.textContent=n>0?mb_(n)+(size>0?' / '+mb_(Math.max(n,size)):'')+' MB':tx('لحظة…','One moment…')}}
+/* الكمبيوتر والمتصفح: قراءة طرفي الملف تجعل OneDrive وأمثاله ينزّله قبل فتحه */
+async function cloudRead(b){const k=setTimeout(()=>toast(tx('☁️ جارٍ تنزيل الملف من السحابة…','☁️ Downloading the file from the cloud…')),1500);try{for(let n=0;;n++)try{await b.slice(0,65536).arrayBuffer();if(b.size>65536)await b.slice(b.size-65536).arrayBuffer();return}catch(e){if(n>=2)throw e;await new Promise(r=>setTimeout(r,900*(n+1)))}}finally{clearTimeout(k)}}
 
 ui();setMode(LS.get('ls.mode')==='video',true);
 })();
@@ -5053,7 +5103,7 @@ async function wipeSession(){try{localStorage.removeItem('ls.autosave')}catch(_)
 <script>
 /* ===================== الربط مع الموقع: عند نشر إصدار أحدث يتوقف القديم ويطلب التحديث ===================== */
 (function(){
-const VER='2.2.0',SITE='https://p7rstudio.netlify.app/',KIND=window.P7RApp?'android':location.protocol==='p7r:'?'windows':/^https?:$/.test(location.protocol)?'iphone':'';
+const VER='2.2.2',SITE='https://p7rstudio.netlify.app/',KIND=window.P7RApp?'android':location.protocol==='p7r:'?'windows':/^https?:$/.test(location.protocol)?'iphone':'';
 const X=(p,q)=>LANG==='en'?q:p,num=v=>String(v||'').split('.').map(n=>parseInt(n,10)||0),newer=(p,q)=>{p=num(p);q=num(q);for(let i=0;i<4;i++){const d=(p[i]||0)-(q[i]||0);if(d)return d>0}return false};
 const okUrl=u=>{try{const x=new URL(u,SITE);return x.protocol==='https:'?x.href:''}catch(_){return''}};
 let need=null,gate=null,msg='',last=0,timer=0,paint=()=>{};
